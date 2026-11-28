@@ -1,0 +1,38 @@
+{
+  "name": "my-agent-cli",
+  "version": "0.0.0",
+  "description": "A command-line AI agent built on the IT Kamianets AI Framework (AI ITKP). Rename it after cloning.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "my-agent": "./dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "prompts",
+    "rules",
+    "skills",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "keywords": [
+    "agent",
+    "ai",
+    "cli",
+    "itkamianets",
+    "ai-itkp"
+  ],
+  "scripts": {
+    "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\"",
+    "build": "npm run clean && tsc -p tsconfig.json",
+    "start": "npm run build && node dist/cli.js",
+    "test": "npm run build && node --test \"test/**/*.test.js\""
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "typescript": "^7.0.2"
+  }
+}
