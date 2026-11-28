@@ -1,36 +1,46 @@
 /**
- * The agent's configuration: what makes this agent yours.
- *
- * Once ai-core and ai-ollama are released, this file becomes:
- *
- *   import { createAgent } from 'ai-core';
- *   import { ollama } from 'ai-ollama';
- *
- *   export const agent = createAgent({
- *     name: config.name,
- *     provider: ollama({ model: 'auto' }),
- *     tools: [],
- *     prompts: config.prompts,
- *     rules: config.rules,
- *     skills: config.skills,
- *   });
+ * The agent: what makes it yours. Rename it, pick the provider, add tools, and keep prompts,
+ * rules and skills in their folders.
  */
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createAgent, FileSessionStore, sessionFolder, type Provider, type SessionStore } from 'ai-core';
+import { ollama } from 'ai-ollama';
+import { tools } from './tools.js';
 
-export interface AgentConfig {
-	/** The command name, also used for the agent's session folder. */
-	name: string;
-	/** One line that says what the agent is for. */
-	description: string;
-	/** Folders with the agent's own Markdown files, relative to the package root. */
-	prompts: string;
-	rules: string;
-	skills: string;
-}
-
-export const config: AgentConfig = {
+export const config = {
+	/** The command name, also the folder for sessions (~/.<name>/sessions). */
 	name: 'my-agent',
-	description: 'A command-line AI agent built on the IT Kamianets AI Framework.',
+	version: '0.0.0',
+	description: 'a command-line AI agent built on the IT Kamianets AI Framework',
 	prompts: 'prompts',
 	rules: 'rules',
 	skills: 'skills',
 };
+
+/** The package root: prompts/, rules/ and skills/ live next to dist/. */
+const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+
+/**
+ * The model provider. Local models through Ollama by default; for Claude, install ai-anthropic and
+ * return `anthropic()` instead.
+ */
+export function defaultProvider(): Provider {
+	return ollama({ model: process.env.AGENT_MODEL ?? 'auto' });
+}
+
+export function buildAgent(options: { provider?: Provider; sessions?: SessionStore; cwd?: string } = {}) {
+	return createAgent({
+		name: config.name,
+		version: config.version,
+		description: config.description,
+		provider: options.provider ?? defaultProvider(),
+		tools,
+		baseDir: packageRoot,
+		prompts: config.prompts,
+		rules: config.rules,
+		skills: config.skills,
+		cwd: options.cwd ?? process.cwd(),
+		sessions: options.sessions ?? new FileSessionStore(sessionFolder(config.name)),
+	});
+}

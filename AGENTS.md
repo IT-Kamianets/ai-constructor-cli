@@ -10,19 +10,20 @@ for an AI agent that people run as a command in the terminal. The same agent can
 - Architecture: https://ai.itkamianets.com/docs/architecture
 - Security: https://ai.itkamianets.com/docs/security
 
-Status: initialized. The layout, build and tests work; `ai-core` and `ai-ollama` are not released yet,
-so `src/cli.ts` only prints a notice and `src/agent.ts` shows the planned `createAgent` call in a comment.
+Status: works end to end on `ai-core` 0.3 and `ai-ollama` 0.1 (from GitHub): first-run setup, chat,
+one-shot tasks, `--serve` for apps, sessions in `~/.<name>/sessions`.
 
 ## Layout
 
 | Path | Contents |
 |---|---|
-| `src/agent.ts` | The agent's configuration: name, description and where its knowledge lives. |
-| `src/cli.ts` | The command's entry point: an argument runs one task, no argument starts the chat. |
+| `src/agent.ts` | `config` (name, version, description, folders), `defaultProvider()`, `buildAgent()`. |
+| `src/tools.ts` | The agent's tools; `files.list` is an example of a safe read-only tool. |
+| `src/cli.ts` | The command: chat, one task, `--serve`, `--setup`, `--help`, `--version`. |
 | `prompts/` | The system prompt and other prompts, as Markdown with a header. |
 | `rules/` | Rules of the agent's domain, one Markdown file each. |
 | `skills/<name>/SKILL.md` | One folder per skill, with any files it needs. |
-| `test/` | `node --test` checks; `knowledge.test.js` checks every Markdown file has a header. |
+| `test/` | `knowledge.test.js` checks the Markdown headers; `agent.test.js` runs the agent with a scripted model. |
 
 Every Markdown file in `prompts/`, `rules/` and `skills/` starts with a header:
 
@@ -35,13 +36,15 @@ description: When this applies, in one line.
 
 ## When you start a new agent from this starter
 
-1. Rename: `name` and `bin` in `package.json` (the package is `<agent>-cli`), `config.name` and
-   `config.description` in `src/agent.ts`, the title of `README.md`.
+1. Rename: `name` and `bin` in `package.json` (the package is `<agent>-cli`), `config.name`,
+   `config.version` and `config.description` in `src/agent.ts`, the title of `README.md`.
 2. Write the system prompt in `prompts/system.md`, then the rules and skills of your domain. Keep them
    about your domain: generic behavior, such as asking before a destructive action, comes from `ai-core`.
    Start with a few and add more as you see what the agent gets wrong.
-3. Add the integration packages the agent needs (`ai-unity`, `ai-assetra`, `ai-firebase`) once they are
-   released, and pass their tools to `createAgent`.
+3. Pick the provider in `defaultProvider()`: `ollama()` for local models (default) or `anthropic()` from
+   `ai-anthropic` for Claude. Add the tools the agent needs in `src/tools.ts`, or framework packages
+   (`ai-unity`, `ai-assetra`, `ai-firebase`; install them with `npm install github:IT-Kamianets/<name>`).
+   Test the agent with `scriptedProvider` from `ai-core/testing`, as `test/agent.test.js` does.
 4. Replace this section with what your agent does, so the next agent working here knows.
 
 ## Framework rules
@@ -59,7 +62,7 @@ description: When this applies, in one line.
 ## Stack and commands
 
 - Node.js 24 LTS, TypeScript 7, ESM only, few runtime dependencies.
-- `npm start` builds and runs the command; `npm test` builds and runs `node --test` on `test/**/*.test.js`.
+- `npm start` builds and runs the command (`npm start -- "a task"` for one task); `npm test` builds and runs `node --test` on `test/**/*.test.js`.
 - CI runs `npm test` on every push to `master` and on pull requests.
 
 ## Writing and commits
