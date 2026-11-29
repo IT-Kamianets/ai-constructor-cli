@@ -4,8 +4,8 @@
  */
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createAgent, FileSessionStore, sessionFolder, type Provider, type SessionStore } from 'ai-core';
-import { ollama } from 'ai-ollama';
+import { createAgent, FileSessionStore, sessionFolder, type Provider, type SessionStore } from '@wawjs/ai-core';
+import { ollama } from '@wawjs/ai-ollama';
 import { tools } from './tools.js';
 
 export const config = {
@@ -22,7 +22,7 @@ export const config = {
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 /**
- * The model provider. Local models through Ollama by default; for Claude, install ai-anthropic and
+ * The model provider. Local models through Ollama by default; for Claude, install @wawjs/ai-anthropic and
  * return `anthropic()` instead.
  */
 export function defaultProvider(): Provider {

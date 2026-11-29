@@ -43,7 +43,7 @@ description: When this applies, in one line.
    Start with a few and add more as you see what the agent gets wrong.
 3. Pick the provider in `defaultProvider()`: `ollama()` for local models (default) or `anthropic()` from
    `ai-anthropic` for Claude. Add the tools the agent needs in `src/tools.ts`, or framework packages
-   (`ai-unity`, `ai-assetra`, `ai-firebase`; install them with `npm install github:IT-Kamianets/<name>`).
+   (`ai-unity`, `ai-assetra`, `ai-firebase`; install them from npm as `@wawjs/<name>`, for example `npm install @wawjs/ai-unity`).
    Test the agent with `scriptedProvider` from `ai-core/testing`, as `test/agent.test.js` does.
 4. Replace this section with what your agent does, so the next agent working here knows.
 

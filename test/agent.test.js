@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
-import { MemorySessionStore } from 'ai-core';
-import { scriptedProvider, textStep, toolStep } from 'ai-core/testing';
+import { MemorySessionStore } from '@wawjs/ai-core';
+import { scriptedProvider, textStep, toolStep } from '@wawjs/ai-core/testing';
 import { buildAgent, config } from '../dist/agent.js';
 
 const projectRoot = fileURLToPath(new URL('..', import.meta.url));

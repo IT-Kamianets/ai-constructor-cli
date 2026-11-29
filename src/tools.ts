@@ -4,7 +4,7 @@
  */
 import { readdir } from 'node:fs/promises';
 import { relative, resolve } from 'node:path';
-import { defineTool, type Tool } from 'ai-core';
+import { defineTool, type Tool } from '@wawjs/ai-core';
 
 /** An example read-only tool: lists files in a folder of the project. */
 export const listFiles = defineTool<{ path?: string }>({

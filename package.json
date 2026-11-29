@@ -36,7 +36,7 @@
     "typescript": "^7.0.2"
   },
   "dependencies": {
-    "ai-core": "github:IT-Kamianets/ai-core",
-    "ai-ollama": "github:IT-Kamianets/ai-ollama"
+    "@wawjs/ai-core": "^0.3.0",
+    "@wawjs/ai-ollama": "^0.1.0"
   }
 }
