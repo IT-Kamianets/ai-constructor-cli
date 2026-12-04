@@ -10,20 +10,28 @@ for an AI agent that people run as a command in the terminal. The same agent can
 - Architecture: https://ai.itkamianets.com/docs/architecture
 - Security: https://ai.itkamianets.com/docs/security
 
-Status: works end to end on `ai-core` 0.3 and `ai-ollama` 0.1 (from GitHub): first-run setup, chat,
-one-shot tasks, `--serve` for apps, sessions in `~/.<name>/sessions`.
+Status: works end to end on `ai-core` 0.4: first-run setup, chat with session and project commands,
+one-shot tasks, `--serve` for apps with a kept token, sessions and projects in `~/.<name>/`, project
+folders with `--workspaces`.
+
+**All logic lives in the agent.** Everything the agent can do works in the terminal with no app; apps only
+use the agent through `--serve`. Add a feature here (or in a framework package), never only in an app.
 
 ## Layout
 
 | Path | Contents |
 |---|---|
-| `src/agent.ts` | `config` (name, version, description, folders), `defaultProvider()`, `buildAgent()`. |
-| `src/tools.ts` | The agent's tools; `files.list` is an example of a safe read-only tool. |
-| `src/cli.ts` | The command: chat, one task, `--serve`, `--setup`, `--help`, `--version`. |
+| `src/config.ts` | Every agent setting: name, version, description, environment prefix, port, CORS origins, provider, workspace tools, folders. `npm run rename` edits it. |
+| `src/agent.ts` | `makeProvider()`, `buildAgent()`: tools (ai-workspace plus `src/tools.ts`), knowledge, file stores under the data folder. |
+| `src/tools.ts` | The agent's own tools; `system.info` is an example of a read-only tool. |
+| `src/options.ts` | Flags and environment variables (`parseOptions`), the help text. The flags are a contract (see below). |
+| `src/token.ts` | `loadToken`: the API token from the environment or `<home>/token` (owner-only file). |
+| `src/cli.ts` | The command: chat, one task, `--serve`, lists, setup, new token. |
+| `scripts/rename.mjs` | `npm run rename -- <name> ["description"]`. |
 | `prompts/` | The system prompt and other prompts, as Markdown with a header. |
 | `rules/` | Rules of the agent's domain, one Markdown file each. |
 | `skills/<name>/SKILL.md` | One folder per skill, with any files it needs. |
-| `test/` | `knowledge.test.js` checks the Markdown headers; `agent.test.js` runs the agent with a scripted model. |
+| `test/` | `knowledge.test.js` (Markdown headers), `agent.test.js` (scripted model), `options.test.js` (flags, token), `cli.test.js` (the real command and `--serve`). |
 
 Every Markdown file in `prompts/`, `rules/` and `skills/` starts with a header:
 
@@ -36,16 +44,29 @@ description: When this applies, in one line.
 
 ## When you start a new agent from this starter
 
-1. Rename: `name` and `bin` in `package.json` (the package is `<agent>-cli`), `config.name`,
-   `config.version` and `config.description` in `src/agent.ts`, the title of `README.md`.
+1. `npm run rename -- <agent> "what it does"`: the command, package (`<agent>-cli`), environment prefix and
+   the starter's words in its files. Then set `version`, `port` (a free one, so several agents can run on one
+   computer) and `corsOrigins` in `src/config.ts`.
 2. Write the system prompt in `prompts/system.md`, then the rules and skills of your domain. Keep them
    about your domain: generic behavior, such as asking before a destructive action, comes from `ai-core`.
    Start with a few and add more as you see what the agent gets wrong.
-3. Pick the provider in `defaultProvider()`: `ollama()` for local models (default) or `anthropic()` from
-   `ai-anthropic` for Claude. Add the tools the agent needs in `src/tools.ts`, or framework packages
+3. Pick the provider in `config.provider`: `ollama` for local models (default) or `anthropic` for Claude;
+   users switch with `<PREFIX>_PROVIDER`. Turn on commands (`workspace.commands`) if the agent needs them. Add the tools the agent needs in `src/tools.ts`, or framework packages
    (`ai-unity`, `ai-assetra`, `ai-firebase`; install them from npm as `@wawjs/<name>`, for example `npm install @wawjs/ai-unity`).
    Test the agent with `scriptedProvider` from `ai-core/testing`, as `test/agent.test.js` does.
 4. Replace this section with what your agent does, so the next agent working here knows.
+
+## The command-line contract
+
+These flags are the same in every agent built from this starter; `ai-server` (ai-constructor-server)
+starts agents with them, so keep them when you change the command:
+
+`--serve`, `--port <n>`, `--home <folder>` (sessions, projects, token), `--workspaces <folder>` (a folder
+per project), `--cors <origins>`, `--token-file <file>`, `--no-setup`, `--sessions`, `--projects`,
+`--resume <id>`, `--project <id|name>`, `--setup`, `--new-token`, `--help`, `--version`.
+
+In `--serve` without a terminal the token is never printed (only where its file is), and a provider that
+is not ready gives a warning instead of stopping the service.
 
 ## Framework rules
 

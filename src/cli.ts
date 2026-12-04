@@ -1,20 +1,13 @@
 #!/usr/bin/env node
 /**
- * The command: no argument starts the chat, a task as arguments runs it once, --serve starts the
- * HTTP API for apps.
+ * The command. Everything the agent can do works here in the terminal; apps reach the same agent
+ * through `--serve`.
  */
 import { createInterface } from 'node:readline/promises';
-import type { ApprovalRequest, SetupIO } from '@wawjs/ai-core';
-import { buildAgent, config } from './agent.js';
-
-const HELP = `${config.name}: ${config.description}
-
-Usage:
-  ${config.name}                 chat in the terminal
-  ${config.name} <task...>       run one task and print the answer
-  ${config.name} --serve [port]  start the HTTP API for apps (this computer only)
-  ${config.name} --setup         set up the model provider again
-  ${config.name} --help | --version`;
+import type { Agent, ApprovalRequest, SetupIO } from '@wawjs/ai-core';
+import { buildAgent, config, makeProvider } from './agent.js';
+import { HELP, parseOptions, UsageError } from './options.js';
+import { loadToken } from './token.js';
 
 async function ask(question: string): Promise<string> {
 	if (!process.stdin.isTTY) return '';
@@ -32,28 +25,80 @@ const setupIO: SetupIO = {
 	progress: (label, percent) => process.stdout.write(`\r${label}: ${percent.toFixed(1)}%${percent >= 100 ? '\n' : ''}`),
 };
 
+/** A project by id or name; a name that does not exist yet becomes a new project. */
+async function projectId(agent: Agent, ref: string | undefined): Promise<string | undefined> {
+	if (!ref) return undefined;
+	const projects = await agent.listProjects();
+	const found = projects.find((p) => p.id === ref) ?? projects.find((p) => p.name.toLowerCase() === ref.toLowerCase());
+	return (found ?? (await agent.createProject(ref))).id;
+}
+
+const when = (iso: string) => iso.slice(0, 16).replace('T', ' ');
+
 async function main(args: string[]): Promise<void> {
-	if (args.includes('--help') || args.includes('-h')) return void console.log(HELP);
-	if (args.includes('--version') || args.includes('-v')) return void console.log(config.version);
+	const options = parseOptions(args);
+	if (options.mode === 'help') return void console.log(HELP);
+	if (options.mode === 'version') return void console.log(config.version);
+	if (options.mode === 'new-token') {
+		await loadToken(options, true);
+		return void console.log(`A new token is in ${options.tokenFile}. Apps need it to connect again.`);
+	}
 
-	const agent = buildAgent();
-	if (args[0] === '--setup' || args.length === 0 || args[0] === '--serve') await agent.provider.setup?.(setupIO);
-	if (args[0] === '--setup') return void console.log('Ready.');
+	const agent = buildAgent({ provider: makeProvider(options.provider, options.model), home: options.home, workspaces: options.workspaces });
 
-	if (args[0] === '--serve') {
-		const server = await agent.serve({ port: args[1] ? Number(args[1]) : 0 });
-		console.log(`${config.name} API: ${server.url}\nToken: ${server.token}\nPress Ctrl+C to stop.`);
-		process.on('SIGINT', () => void server.close().then(() => process.exit(0)));
+	if (options.mode === 'sessions') {
+		const sessions = await agent.sessions.list();
+		const names = new Map((await agent.listProjects()).map((p) => [p.id, p.name]));
+		if (!sessions.length) return void console.log('No sessions yet.');
+		for (const s of sessions) {
+			const project = s.projectId ? `  [${names.get(s.projectId) ?? s.projectId}]` : '';
+			console.log(`${s.id}  ${when(s.updatedAt)}  ${s.title ?? '(untitled)'}${project}  (${s.messageCount} messages)`);
+		}
+		return;
+	}
+	if (options.mode === 'projects') {
+		const projects = await agent.listProjects();
+		if (!projects.length) return void console.log('No projects yet.');
+		for (const p of projects) console.log(`${p.id}  ${when(p.updatedAt)}  ${p.name}  (${p.sessionCount} sessions${p.folder ? `, ${p.folder}` : ''})`);
 		return;
 	}
 
-	if (args.length === 0) return agent.chat();
+	if (options.mode === 'setup' || (options.setup && options.mode === 'chat')) await agent.provider.setup?.(setupIO);
+	if (options.setup && options.mode === 'serve') {
+		// A service must keep running: the API still lists sessions and projects, and turns report the provider error.
+		await Promise.resolve(agent.provider.setup?.(setupIO)).catch((error) =>
+			console.warn(`Warning: the model provider is not ready: ${error instanceof Error ? error.message : String(error)}`),
+		);
+	}
+	if (options.mode === 'setup') return void console.log('Ready.');
+
+	if (options.mode === 'serve') {
+		const token = await loadToken(options);
+		const server = await agent.serve({ port: options.port, token, corsOrigins: options.corsOrigins });
+		console.log(`${config.name} API: ${server.url}`);
+		// The token is printed only to a person at a terminal, never into service logs.
+		console.log(process.stdout.isTTY ? `Token: ${server.token}` : `Token: in ${options.tokenFile}`);
+		console.log(`Allowed web apps: ${options.corsOrigins.join(', ') || 'none'}`);
+		if (options.workspaces) console.log(`Project folders: ${options.workspaces}`);
+		const stop = () => void server.close().then(() => process.exit(0));
+		process.on('SIGINT', stop);
+		process.on('SIGTERM', stop);
+		return;
+	}
+
+	const project = await projectId(agent, options.project);
+
+	if (options.mode === 'chat') {
+		if (options.resume && !(await agent.sessions.get(options.resume))) throw new UsageError(`No session ${options.resume}. --sessions lists them.`);
+		return agent.chat({ ...(options.resume ? { session: options.resume } : {}), ...(project ? { projectId: project } : {}) });
+	}
 
 	const approve = async (request: ApprovalRequest) => {
 		const answer = await ask(`${request.summary}\napprove? [y/N] `);
 		return { approved: answer === 'y' || answer === 'yes' };
 	};
-	const result = await agent.run(args.join(' '), { approve });
+	const session = await agent.createSession(project ? { projectId: project } : {});
+	const result = await agent.run(options.task, { approve, session });
 	if (result.text) console.log(result.text);
 	if (result.stopReason === 'error') {
 		const error = result.events.find((e) => e.type === 'error');
@@ -64,5 +109,5 @@ async function main(args: string[]): Promise<void> {
 
 main(process.argv.slice(2)).catch((error) => {
 	console.error(error instanceof Error ? error.message : String(error));
-	process.exitCode = 1;
+	process.exitCode = error instanceof UsageError ? 2 : 1;
 });

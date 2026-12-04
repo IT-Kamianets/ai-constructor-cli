@@ -3,7 +3,7 @@ name: scope
 description: What the agent works on and what it leaves alone. Replace it with the rules of your domain.
 ---
 
-- Work only inside the project folder the user started the agent in.
+- Work only inside the working folder of the session: the folder the agent was started in, or the project's folder on a server.
 - Leave files you were not asked to change as they are.
 
 Generic rules, such as asking before a destructive action, already come from ai-core.

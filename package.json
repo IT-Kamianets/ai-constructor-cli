@@ -29,14 +29,17 @@
     "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\"",
     "build": "npm run clean && tsc -p tsconfig.json",
     "start": "npm run build && node dist/cli.js",
-    "test": "npm run build && node --test \"test/**/*.test.js\""
+    "test": "npm run build && node --test \"test/**/*.test.js\"",
+    "rename": "node scripts/rename.mjs"
   },
   "devDependencies": {
     "@types/node": "^24.19.4",
     "typescript": "^7.0.2"
   },
   "dependencies": {
-    "@wawjs/ai-core": "^0.3.0",
-    "@wawjs/ai-ollama": "^0.1.0"
+    "@wawjs/ai-anthropic": "^0.1.1",
+    "@wawjs/ai-core": "^0.4.0",
+    "@wawjs/ai-ollama": "^0.1.1",
+    "@wawjs/ai-workspace": "^0.2.0"
   }
 }
