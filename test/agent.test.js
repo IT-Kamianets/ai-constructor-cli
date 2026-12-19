@@ -87,6 +87,7 @@ test('a large request is delegated as a plan run by the worker agent', async () 
 	const plans = new MemoryTaskStore();
 	const provider = scriptedProvider([
 		toolStep('tasks.delegate', { request: 'rename the example skill' }),
+		toolStep('files.list', { path: 'skills', depth: 1 }),
 		textStep('```json\n{"ok": true, "summary": "Renamed it.", "changedFiles": ["skills/example/SKILL.md"]}\n```'),
 		textStep('It is done.'),
 	]);
