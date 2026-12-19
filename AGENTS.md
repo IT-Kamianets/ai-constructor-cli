@@ -12,7 +12,9 @@ for an AI agent that people run as a command in the terminal. The same agent can
 
 Status: works end to end on `ai-core` 0.4: first-run setup, chat with session and project commands,
 one-shot tasks, `--serve` for apps with a kept token, sessions and projects in `~/.<name>/`, project
-folders with `--workspaces`.
+folders with `--workspaces`. Orchestration (`@wawjs/ai-orchestrator`): large requests are delegated as plans
+(`tasks.delegate`, `tasks.status`, `--plans`), `plan.set` and `plan.done` keep a checklist in `<home>/plans`, an
+`endpoints.json` routes and balances turns across several models, and `--serve-tasks` runs tasks other machines send.
 
 **All logic lives in the agent.** Everything the agent can do works in the terminal with no app; apps only
 use the agent through `--serve`. Add a feature here (or in a framework package), never only in an app.
@@ -22,7 +24,8 @@ use the agent through `--serve`. Add a feature here (or in a framework package),
 | Path | Contents |
 |---|---|
 | `src/config.ts` | Every agent setting: name, version, description, environment prefix, port, CORS origins, provider, workspace tools, folders. `npm run rename` edits it. |
-| `src/agent.ts` | `makeProvider()`, `buildAgent()`: tools (ai-workspace plus `src/tools.ts`), knowledge, file stores under the data folder. |
+| `src/agent.ts` | `makeProvider()`, `buildRuntime()`, `buildAgent()`: tools (ai-workspace, plan and task tools, `src/tools.ts`), knowledge, file stores under the data folder, the model registry, router, orchestrator and the worker agent that runs delegated tasks. |
+| `src/endpoints.ts` | `loadEndpoints()`: `<home>/endpoints.json` (or `<PREFIX>_ENDPOINTS`), inference endpoints and remote task servers; no secrets in it. |
 | `src/tools.ts` | The agent's own tools; `system.info` is an example of a read-only tool. |
 | `src/options.ts` | Flags and environment variables (`parseOptions`), the help text. The flags are a contract (see below). |
 | `src/token.ts` | `loadToken`: the API token from the environment or `<home>/token` (owner-only file). |
@@ -63,14 +66,16 @@ starts agents with them, so keep them when you change the command:
 
 `--serve`, `--port <n>`, `--home <folder>` (sessions, projects, token), `--workspaces <folder>` (a folder
 per project), `--cors <origins>`, `--token-file <file>`, `--no-setup`, `--sessions`, `--projects`,
-`--resume <id>`, `--project <id|name>`, `--setup`, `--new-token`, `--help`, `--version`.
+`--resume <id>`, `--project <id|name>`, `--setup`, `--new-token`, `--help`, `--version`, `--plans`,
+`--serve-tasks` (port + 1 by default), `--host <address>` (where `--serve-tasks` listens; anything beyond this
+computer needs the API token).
 
 In `--serve` without a terminal the token is never printed (only where its file is), and a provider that
 is not ready gives a warning instead of stopping the service.
 
 ## Framework rules
 
-- Layers, from generic to specific: schemas, core, providers, integrations, constructors, agent packages.
+- Layers, from generic to specific: schemas, core, orchestration, providers, integrations, constructors, agent packages.
   Each layer uses only the layers above it. Domain logic never goes into `ai-core`; the agent's rules
   never go into framework packages.
 - A package more than one agent could use belongs in the framework as `ai-*`, not in the agent.

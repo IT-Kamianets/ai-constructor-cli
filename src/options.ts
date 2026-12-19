@@ -8,7 +8,7 @@ import os from 'node:os';
 import { join, resolve } from 'node:path';
 import { config } from './config.js';
 
-export type Mode = 'chat' | 'task' | 'serve' | 'setup' | 'sessions' | 'projects' | 'new-token' | 'help' | 'version';
+export type Mode = 'chat' | 'task' | 'serve' | 'serve-tasks' | 'setup' | 'sessions' | 'projects' | 'plans' | 'new-token' | 'help' | 'version';
 
 export interface CliOptions {
 	mode: Mode;
@@ -19,6 +19,10 @@ export interface CliOptions {
 	/** The root of project folders; projects then get a folder each. */
 	workspaces?: string;
 	port: number;
+	/** Where --serve-tasks listens. Default 127.0.0.1; any other address uses the API token. */
+	host: string;
+	/** Inference endpoints and remote task servers (`<home>/endpoints.json` or <PREFIX>_ENDPOINTS). */
+	endpointsFile: string;
 	/** Every origin the API answers in a browser: the config's plus --cors and the environment. */
 	corsOrigins: string[];
 	/** The API token file; <PREFIX>_TOKEN replaces the file's token. */
@@ -36,9 +40,11 @@ export interface CliOptions {
 
 export class UsageError extends Error {}
 
-const VALUE_FLAGS = new Set(['--port', '--home', '--workspaces', '--cors', '--token-file', '--resume', '--project']);
+const VALUE_FLAGS = new Set(['--port', '--host', '--home', '--workspaces', '--cors', '--token-file', '--resume', '--project']);
 const MODE_FLAGS: Record<string, Mode> = {
 	'--serve': 'serve',
+	'--serve-tasks': 'serve-tasks',
+	'--plans': 'plans',
 	'--setup': 'setup',
 	'--sessions': 'sessions',
 	'--projects': 'projects',
@@ -86,7 +92,7 @@ export function parseOptions(args: string[], env: NodeJS.ProcessEnv = process.en
 	if (words.length && mode) throw new UsageError(`--${mode} takes no task text.`);
 	const home = resolve(values['--home'] ?? variable('HOME') ?? join(os.homedir(), `.${config.name}`));
 	const workspaces = values['--workspaces'] ?? variable('WORKSPACES');
-	const port = Number(values['--port'] ?? variable('PORT') ?? config.port);
+	const port = Number(values['--port'] ?? variable('PORT') ?? (mode === 'serve-tasks' ? config.port + 1 : config.port));
 	if (!Number.isInteger(port) || port < 0 || port > 65535) throw new UsageError('--port must be a number from 0 to 65535.');
 	const provider = (variable('PROVIDER') ?? config.provider).toLowerCase();
 	if (provider !== 'ollama' && provider !== 'anthropic') throw new UsageError(`${config.envPrefix}_PROVIDER must be ollama or anthropic.`);
@@ -97,6 +103,8 @@ export function parseOptions(args: string[], env: NodeJS.ProcessEnv = process.en
 		home,
 		...(workspaces ? { workspaces: resolve(workspaces) } : {}),
 		port,
+		host: values['--host'] ?? variable('HOST') ?? '127.0.0.1',
+		endpointsFile: resolve(variable('ENDPOINTS') ?? join(home, 'endpoints.json')),
 		corsOrigins: [...new Set([...config.corsOrigins, ...list(variable('CORS_ORIGINS')), ...list(values['--cors'])])],
 		tokenFile: resolve(values['--token-file'] ?? join(home, 'token')),
 		...(variable('TOKEN') ? { token: variable('TOKEN') } : {}),
@@ -116,6 +124,8 @@ Usage:
   ${config.name} --serve [--port N]    start the HTTP API for apps (this computer only, port ${config.port})
   ${config.name} --sessions            list sessions
   ${config.name} --projects            list projects
+  ${config.name} --plans               list delegated plans and their state
+  ${config.name} --serve-tasks         run tasks other machines send (port ${config.port + 1}, or --port)
   ${config.name} --setup               set up the model provider again
   ${config.name} --new-token           replace the API token apps use
   ${config.name} --help | --version
@@ -125,10 +135,12 @@ Options:
   --project <id|name>    work in a project (chat and tasks)
   --home <folder>        data folder for sessions, projects and the token (default ~/.${config.name})
   --workspaces <folder>  give every project a folder under this root and work there (servers)
+  --host <address>       where --serve-tasks listens (default 127.0.0.1; others need the API token)
   --cors <origins>       more web app origins for --serve, comma separated
   --token-file <file>    where the API token is kept (default <home>/token)
   --no-setup             skip the provider setup (for services)
 
 Environment: ${config.envPrefix}_PROVIDER (ollama or anthropic), ${config.envPrefix}_MODEL, ${config.envPrefix}_PORT,
-${config.envPrefix}_HOME, ${config.envPrefix}_WORKSPACES, ${config.envPrefix}_CORS_ORIGINS, ${config.envPrefix}_TOKEN.
+${config.envPrefix}_HOME, ${config.envPrefix}_WORKSPACES, ${config.envPrefix}_CORS_ORIGINS, ${config.envPrefix}_TOKEN,
+${config.envPrefix}_HOST, ${config.envPrefix}_ENDPOINTS (default <home>/endpoints.json: several models to route and balance).
 Claude needs ANTHROPIC_API_KEY.`;

@@ -65,3 +65,14 @@ test('the token is kept in its file, owner only, and replaced on request', async
 		await rm(dir, { recursive: true, force: true });
 	}
 });
+
+test('plans, the task server and the endpoints file', () => {
+	const o = parseOptions([], {});
+	assert.equal(o.host, '127.0.0.1');
+	assert.equal(o.endpointsFile, join(o.home, 'endpoints.json'));
+	assert.equal(parseOptions(['--plans'], {}).mode, 'plans');
+	const t = parseOptions(['--serve-tasks', '--host', '0.0.0.0'], { [`${P}_ENDPOINTS`]: 'e.json' });
+	assert.deepEqual([t.mode, t.port, t.host, t.endpointsFile], ['serve-tasks', config.port + 1, '0.0.0.0', resolve('e.json')]);
+	assert.equal(parseOptions(['--serve-tasks', '--port', '7000'], {}).port, 7000);
+	assert.throws(() => parseOptions(['--serve', '--plans'], {}), UsageError);
+});

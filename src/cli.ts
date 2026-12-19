@@ -5,7 +5,10 @@
  */
 import { createInterface } from 'node:readline/promises';
 import type { Agent, ApprovalRequest, SetupIO } from '@wawjs/ai-core';
-import { buildAgent, config, makeProvider } from './agent.js';
+import { join } from 'node:path';
+import { report, serveTasks } from '@wawjs/ai-orchestrator';
+import { buildRuntime, config, makeEndpointProvider, makeProvider } from './agent.js';
+import { endpointDefinitions, loadEndpoints } from './endpoints.js';
 import { HELP, parseOptions, UsageError } from './options.js';
 import { loadToken } from './token.js';
 
@@ -44,7 +47,18 @@ async function main(args: string[]): Promise<void> {
 		return void console.log(`A new token is in ${options.tokenFile}. Apps need it to connect again.`);
 	}
 
-	const agent = buildAgent({ provider: makeProvider(options.provider, options.model), home: options.home, workspaces: options.workspaces });
+	const file = await loadEndpoints(options.endpointsFile);
+	const runtime = buildRuntime({
+		...(file?.endpoints.length ? { endpoints: endpointDefinitions(file, makeEndpointProvider) } : { provider: makeProvider(options.provider, options.model) }),
+		...(file?.remotes.length ? { remotes: file.remotes } : {}),
+		home: options.home,
+		workspaces: options.workspaces,
+	});
+	const { agent } = runtime;
+	if (file?.endpoints.length && (options.mode === 'chat' || options.mode === 'serve')) {
+		const status = await runtime.registry.check();
+		for (const e of status) console.log(`Endpoint ${e.id} (${e.provider}, ${e.device.kind}): ${e.available ? 'ready' : `not available${e.lastError ? `: ${e.lastError}` : ''}`}`);
+	}
 
 	if (options.mode === 'sessions') {
 		const sessions = await agent.sessions.list();
@@ -63,6 +77,13 @@ async function main(args: string[]): Promise<void> {
 		return;
 	}
 
+	if (options.mode === 'plans') {
+		const plans = await runtime.orchestrator.store.list();
+		if (!plans.length) return void console.log('No plans yet.');
+		for (const p of plans) console.log(report(p), '\n');
+		return;
+	}
+
 	if (options.mode === 'setup' || (options.setup && options.mode === 'chat')) await agent.provider.setup?.(setupIO);
 	if (options.setup && options.mode === 'serve') {
 		// A service must keep running: the API still lists sessions and projects, and turns report the provider error.
@@ -71,6 +92,31 @@ async function main(args: string[]): Promise<void> {
 		);
 	}
 	if (options.mode === 'setup') return void console.log('Ready.');
+
+	const approve = async (request: ApprovalRequest) => {
+		const answer = await ask(`${request.summary}\napprove? [y/N] `);
+		return { approved: answer === 'y' || answer === 'yes' };
+	};
+
+	if (options.mode === 'serve-tasks') {
+		const local = options.host === '127.0.0.1' || options.host === 'localhost' || options.host === '::1';
+		const token = local ? undefined : await loadToken(options);
+		const server = await serveTasks({
+			executor: runtime.executor,
+			folder: join(options.home, 'remote-tasks'),
+			router: runtime.router,
+			port: options.port,
+			host: options.host,
+			...(token ? { token } : {}),
+			...(process.stdin.isTTY ? { approve } : {}),
+		});
+		console.log(`${config.name} task server: ${server.url}`);
+		if (token) console.log(process.stdout.isTTY ? `Token: ${token}` : `Token: in ${options.tokenFile}`);
+		const stop = () => void server.close().then(() => process.exit(0));
+		process.on('SIGINT', stop);
+		process.on('SIGTERM', stop);
+		return;
+	}
 
 	if (options.mode === 'serve') {
 		const token = await loadToken(options);
@@ -93,10 +139,6 @@ async function main(args: string[]): Promise<void> {
 		return agent.chat({ ...(options.resume ? { session: options.resume } : {}), ...(project ? { projectId: project } : {}) });
 	}
 
-	const approve = async (request: ApprovalRequest) => {
-		const answer = await ask(`${request.summary}\napprove? [y/N] `);
-		return { approved: answer === 'y' || answer === 'yes' };
-	};
 	const session = await agent.createSession(project ? { projectId: project } : {});
 	const result = await agent.run(options.task, { approve, session });
 	if (result.text) console.log(result.text);

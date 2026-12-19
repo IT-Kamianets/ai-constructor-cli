@@ -34,6 +34,8 @@ my-agent <task...>             run one task and print the answer
 my-agent --serve [--port N]    start the HTTP API for apps (this computer only, port 53011)
 my-agent --sessions            list sessions
 my-agent --projects            list projects
+my-agent --plans               list delegated plans and their state
+my-agent --serve-tasks         run tasks other machines send (port 53012)
 my-agent --setup               set up the model provider again
 my-agent --new-token           replace the API token apps use
 my-agent --help | --version
@@ -41,11 +43,37 @@ my-agent --help | --version
 
 Options: `--resume <id>`, `--project <id|name>`, `--home <folder>` (default `~/.my-agent`),
 `--workspaces <folder>` (project folders, for servers), `--cors <origins>`, `--token-file <file>`,
-`--no-setup`. Environment: `MY_AGENT_PROVIDER` (`ollama` or `anthropic`), `MY_AGENT_MODEL`,
-`MY_AGENT_PORT`, `MY_AGENT_HOME`, `MY_AGENT_WORKSPACES`, `MY_AGENT_CORS_ORIGINS`, `MY_AGENT_TOKEN`.
+`--no-setup`, `--host <address>` (where `--serve-tasks` listens). Environment: `MY_AGENT_PROVIDER` (`ollama` or `anthropic`), `MY_AGENT_MODEL`,
+`MY_AGENT_PORT`, `MY_AGENT_HOME`, `MY_AGENT_WORKSPACES`, `MY_AGENT_CORS_ORIGINS`, `MY_AGENT_TOKEN`,
+`MY_AGENT_HOST`, `MY_AGENT_ENDPOINTS`.
 
 In the chat: `/new`, `/sessions`, `/resume <n|id>`, `/title <text>`, `/delete`, `/projects`,
 `/project <n|name|none>`, `/move <n|name|none>`, `/exit`.
+
+## Several models and machines
+
+Orchestration comes from [`@wawjs/ai-orchestrator`](https://github.com/IT-Kamianets/ai-orchestrator). The agent
+hands large requests to it with `tasks.delegate`: a strong model plans them, each step runs as a task with its
+own checks, and plans live in `~/.my-agent/plans`, so `--plans` and a restart see them.
+
+With one provider nothing else changes. To route and balance across several models, write
+`~/.my-agent/endpoints.json` (or point `MY_AGENT_ENDPOINTS` at a file):
+
+```json
+{
+  "endpoints": [
+    { "id": "pc", "provider": "ollama", "model": "qwen3:8b" },
+    { "id": "server", "provider": "ollama", "model": "qwen3:8b", "host": "http://10.0.0.5:11434", "device": { "id": "server", "kind": "server" } },
+    { "id": "claude", "provider": "anthropic", "model": "claude-opus-5-5", "device": { "id": "anthropic", "kind": "cloud" } }
+  ],
+  "remotes": [{ "name": "unity-pc", "url": "http://10.0.0.7:53012", "tokenEnv": "UNITY_PC_TOKEN", "description": "Runs Unity scene tasks." }]
+}
+```
+
+Each turn then goes to the simplest capable model; equal endpoints share the load, a failing one is skipped, and
+cloud endpoints never receive restricted data. A remote is another machine running `my-agent --serve-tasks
+--host 0.0.0.0`: it gets the task, runs it with its own tools and answers. Its token is the API token of that
+machine, given here through the environment variable named in `tokenEnv`. The file holds no secrets.
 
 ## With an app
 
