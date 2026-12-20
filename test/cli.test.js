@@ -27,6 +27,7 @@ test('--sessions and --projects read the data folder', async () => {
 	try {
 		assert.match((await cli(['--sessions', '--home', home])).stdout, /No sessions yet\./);
 		assert.match((await cli(['--projects', '--home', home])).stdout, /No projects yet\./);
+		assert.match((await cli(['--plans', '--home', home])).stdout, /No plans yet\./);
 	} finally {
 		await rm(home, { recursive: true, force: true });
 	}
