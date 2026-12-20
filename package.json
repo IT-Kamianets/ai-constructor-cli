@@ -33,14 +33,14 @@
     "rename": "node scripts/rename.mjs"
   },
   "devDependencies": {
-    "@types/node": "^24.19.4",
-    "typescript": "^7.0.2"
+    "@types/node": "24.19.4",
+    "typescript": "7.0.2"
   },
   "dependencies": {
-    "@wawjs/ai-anthropic": "^0.1.2",
-    "@wawjs/ai-core": "^0.4.2",
-    "@wawjs/ai-ollama": "^0.1.2",
-    "@wawjs/ai-orchestrator": "^0.1.0",
-    "@wawjs/ai-workspace": "^0.2.1"
+    "@wawjs/ai-anthropic": "0.1.2",
+    "@wawjs/ai-core": "0.4.3",
+    "@wawjs/ai-ollama": "0.1.2",
+    "@wawjs/ai-orchestrator": "0.1.0",
+    "@wawjs/ai-workspace": "0.2.1"
   }
 }
